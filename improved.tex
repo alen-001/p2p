@@ -1,0 +1,498 @@
+% new_sdr.tex
+% Comprehensive SDR-based P2P Energy Sharing Model (Prosumers + Consumers)
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{hyperref}
+\usepackage{cite}
+\usepackage{placeins}
+\usepackage{float}
+\title{A Detailed Supply--Demand Ratio (SDR) Based Price-Driven Energy Sharing Model for \ P2P Microgrids with Prosumers and Consumers}
+\author{ }
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This paper presents a detailed formulation and implementation of a Supply--Demand Ratio (SDR)
+-based internal pricing mechanism for peer-to-peer (P2P) energy sharing in grid-connected
+microgrids comprising heterogeneous participants, including photovoltaic (PV) prosumers and
+pure consumers. Building upon the foundational SDR-based demand response framework in the
+literature, this work extends the model to explicitly incorporate (i) non-generating consumers,
+(ii) code-consistent optimization constraints, (iii) discrete-time numerical implementation via
+Riemann-sum energy preservation, and (iv) a transparent incentive and revenue model for an
+Energy Sharing Provider (ESP). A full simulation pipeline, data generation methodology, and
+result analysis aligned with the implemented Python-based solver are presented.
+\end{abstract}
+
+\section{Introduction}
+The rapid proliferation of distributed photovoltaic (PV) generation has transformed end-users
+from passive consumers into active \emph{prosumers}. While feed-in tariffs incentivize PV adoption,
+they often undervalue surplus generation exported to the main grid. Peer-to-peer (P2P) energy
+sharing within microgrids has therefore emerged as a promising paradigm to enhance local
+self-consumption, reduce grid stress, and improve economic efficiency.
+
+Among P2P pricing mechanisms, Supply--Demand Ratio (SDR) based pricing offers a lightweight
+market-free approach in which internal prices are endogenously determined by the ratio of local
+energy supply to demand. Unlike auction-based or game-theoretic mechanisms, SDR-based pricing
+requires minimal bidding infrastructure and naturally integrates price-based demand response.
+
+This paper refines and substantially extends an existing SDR-based energy sharing framework by:
+\begin{itemize}
+  \item tailoring the mathematical model to an implemented optimization codebase,
+  \item explicitly modeling both prosumers and pure consumers,
+  \item enforcing energy-conservation constraints using discrete-time numerical integration, and
+  \item providing a detailed ESP cost and incentive structure suitable for real deployments.
+\end{itemize}
+
+\section{System Architecture}
+\subsection{Participants}
+We consider a microgrid with the following entities:
+\begin{itemize}
+  \item $\mathcal{P}$: set of PV prosumers, indexed by $i$,
+  \item $\mathcal{C}$: set of consumers without local generation, indexed by $j$,
+  \item ESP: Energy Sharing Provider acting as a neutral coordinator.
+\end{itemize}
+
+The total participant set is $\mathcal{N} = \mathcal{P} \cup \mathcal{C}$.
+
+\subsection{Time Discretization}
+The operational horizon is divided into $H$ discrete time slots of duration $\Delta t$ hours
+(e.g., $H=96$, $\Delta t=0.25$ h).
+
+\section{Data Generation and Profiles}
+\subsection{Load Profiles}
+Baseline load profiles $T P_i^h$ are synthetically generated using scaled residential and
+commercial templates, augmented with Gaussian noise to capture behavioral variability.
+Consumers typically exhibit higher evening peaks, while prosumers may show partial midday
+alignment with PV generation.
+
+\subsection{PV Generation}
+PV generation $P_i^h$ is modeled using a normalized bell-shaped solar curve parameterized by
+installed capacity and seasonal scaling. Zero generation is enforced during night hours.
+
+\section{Net Power and Aggregates}
+For any participant $i \in \mathcal{N}$ at time slot $h$:
+\begin{equation}
+NP_i^h = x_i^h - P_i^h
+\end{equation}
+where $x_i^h$ is the adjusted consumption decision variable. For consumers, $P_i^h \equiv 0$.
+
+Total selling and buying powers are defined as:
+\begin{align}
+TSP^h &= \sum_{i \in \mathcal{N}: NP_i^h < 0} (-NP_i^h) \\
+TBP^h &= \sum_{i \in \mathcal{N}: NP_i^h \ge 0} NP_i^h
+\end{align}
+
+\section{Supply--Demand Ratio (SDR)}
+The SDR at time slot $h$ is defined as:
+\begin{equation}
+SDR^h = \frac{TSP^h}{TBP^h + \epsilon}
+\end{equation}
+where $\epsilon$ is a small constant preventing division by zero.
+
+\section{Internal Pricing Model}
+Let $\lambda_{buy}$ and $\lambda_{sell}$ denote grid import and export tariffs.
+
+\subsection{Internal Selling Price}
+\begin{equation}
+P_{sell}^h =
+\begin{cases}
+\dfrac{\lambda_{sell}\lambda_{buy}}{(\lambda_{buy}-\lambda_{sell})SDR^h + \lambda_{sell}}, & 0 \le SDR^h \le 1 \\
+\lambda_{sell}, & SDR^h > 1
+\end{cases}
+\end{equation}
+
+\subsection{Internal Buying Price}
+\begin{equation}
+P_{buy}^h =
+\begin{cases}
+P_{sell}^h \cdot SDR^h + \lambda_{buy}(1-SDR^h), & 0 \le SDR^h \le 1 \\
+\lambda_{sell}, & SDR^h > 1
+\end{cases}
+\end{equation}
+
+\section{Prosumer and Consumer Cost Functions}
+\subsection{Energy Cost}
+The unit price seen by participant $i$ is:
+\begin{equation}
+P_i^h =
+\begin{cases}
+P_{sell}^h, & NP_i^h < 0 \\
+P_{buy}^h, & NP_i^h \ge 0
+\end{cases}
+\end{equation}
+
+\subsection{Inconvenience Cost}
+User discomfort due to load shifting is modeled as a quadratic penalty:
+\begin{equation}
+inc_i = \alpha_i \sum_{h=1}^H (x_i^h - TP_i^h)^2
+\end{equation}
+
+\subsection{Total Cost}
+\begin{equation}
+C_i = \sum_{h=1}^H P_i^h (x_i^h - P_i^h) + inc_i
+\end{equation}
+
+\section{Optimization Problem}
+Each participant independently solves:
+\begin{align}
+\min_{x_i^h} \quad & C_i \\
+\text{s.t.}\quad
+& \sum_{h=1}^H x_i^h \Delta t = \sum_{h=1}^H TP_i^h \Delta t \quad \text{(energy conservation)} \\
+& x_i^{min} \le x_i^h \le x_i^{max} \\
+& P_i^h - x_i^h \le B_m \quad \forall h
+\end{align}
+
+The first constraint enforces equality of the discrete-time integrals (Riemann sums) of the
+original and adjusted load curves.
+
+\section{ESP Revenue and Incentives}
+The ESP earns a service fee proportional to shared energy:
+\begin{equation}
+S = \beta \sum_{h=1}^H \min(TSP^h, TBP^h) \Delta t
+\end{equation}
+
+\subsection{Incentive Interpretation}
+\begin{itemize}
+  \item $\beta$ covers metering, communication, settlement, and losses,
+  \item ESP profit increases with higher local matching efficiency,
+  \item No speculative arbitrage is permitted.
+\end{itemize}
+
+\section{Iterative Solution Algorithm}
+\begin{algorithm}[H]
+\caption{Distributed SDR-Based Energy Sharing}
+\begin{algorithmic}[1]
+\STATE Initialize prices $P_{buy}^h, P_{sell}^h$
+\REPEAT
+  \STATE Participants optimize $x_i^h$
+  \STATE ESP computes $TSP^h, TBP^h, SDR^h$
+  \STATE ESP updates prices
+\UNTIL convergence
+\end{algorithmic}
+\end{algorithm}
+\section{Case Study and Simulation Results}
+\FloatBarrier
+\subsection{Simulation Setup}
+
+To validate the proposed SDR-based peer-to-peer (P2P) energy sharing framework, a numerical
+case study is conducted on a synthetic grid-connected microgrid comprising both photovoltaic
+(PV) prosumers and pure consumers. The objective of this case study is to evaluate how
+SDR-driven internal pricing influences individual load reshaping, community-level power
+balance, and local PV utilization under realistic demand-response constraints.
+
+
+The simulated community consists of a total of 10 participants along with an Energy Sharing Provider:
+\begin{itemize}
+    \item Seven PV prosumers with heterogeneous PV capacities and load profiles,
+    \item Three consumers without local generation, representing high-load and moderate-load and small-load demand patterns.
+
+\end{itemize}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\linewidth]{Simulation_Setup.png}
+    \caption{Enter Caption}
+    \label{fig:placeholder}
+\end{figure}
+All participants are connected through an Energy Sharing Provider (ESP), which coordinates
+price calculation and energy settlement but does not own generation or storage assets.
+
+The simulation horizon spans a 24-hour operational day, discretized into hourly time slots
+($H = 24$, $\Delta t = 1$ hour).
+
+\subsection{Synthetic Data Generation}
+
+\subsubsection{Baseline Load Profiles}
+
+Baseline (reference) load profiles $TP_i^h$ are synthetically generated using normalized
+residential demand templates scaled to represent distinct behavioral patterns. Prosumers
+exhibit moderate daytime demand with evening peaks, while consumers exhibit stronger morning
+and evening peaks typical of residential usage.
+
+Small stochastic perturbations are added to each profile to avoid unrealistically smooth
+curves and to reflect natural variability in household demand. These reference profiles
+represent the uncontrolled demand case without demand response.
+
+\subsubsection{PV Generation Profiles}
+
+PV generation profiles $P_i^h$ are generated using smooth bell-shaped solar curves with zero
+output during night hours and peak generation occurring around midday (11:00--13:00).
+Different peak magnitudes are assigned to prosumers to represent high-PV and low-PV
+installations.
+
+Consumers have no local generation and therefore satisfy:
+\[
+P_i^h = 0, \quad \forall i \in \mathcal{C}, \; \forall h.
+\]
+
+\subsection{Optimization and Market Clearing Procedure}
+
+The simulation follows an iterative fixed-point procedure consistent with the proposed
+SDR-based energy sharing framework:
+
+\begin{enumerate}
+    \item Internal buying and selling prices are initialized within grid tariff bounds.
+    \item Each participant independently solves its convex load adjustment problem to obtain
+    the adjusted consumption profile $x_i^h$, minimizing the sum of energy cost and
+    inconvenience cost.
+    \item The ESP aggregates participant schedules and computes the total selling power
+    $TSP^h$, total buying power $TBP^h$, and the supply--demand ratio $SDR^h$.
+    \item Internal prices are updated as deterministic functions of $SDR^h$.
+    \item Steps (2)--(4) are repeated until price convergence is achieved.
+\end{enumerate}
+
+At every iteration, the discrete-time energy preservation constraint is enforced:
+\[
+\sum_{h=1}^{H} x_i^h \Delta t = \sum_{h=1}^{H} TP_i^h \Delta t,
+\]
+ensuring that demand response is achieved solely through temporal load shifting.
+
+\subsection{Individual Participant-Level Results}
+
+\subsubsection{Prosumer Load Adjustment}
+
+Both prosumers exhibit clear load reshaping behavior in response to SDR-based pricing.
+Adjusted demand profiles show increased consumption during midday periods coinciding with
+high PV generation, thereby improving self-consumption of locally generated energy. Evening
+demand is moderately reduced, decreasing reliance on grid imports.
+
+The magnitude of adjustment differs across prosumers due to differences in PV capacity and
+sensitivity coefficient $\alpha_i$. The high-PV prosumer demonstrates stronger midday load
+advancement, while the low-PV prosumer exhibits more conservative adjustments.
+
+\subsubsection{Consumer Load Adjustment}
+
+Consumers, despite having no generation assets, actively respond to internal price signals.
+During periods of PV surplus (high $SDR^h$), consumers advance portions of their demand to
+benefit from reduced internal buying prices. Conversely, during morning and evening deficit
+periods, demand is marginally reduced due to higher prices.
+
+The high-load consumer shows smoother adjustments due to a higher inconvenience sensitivity,
+while the moderate-load consumer exhibits greater flexibility and sharper temporal shifting.
+
+\subsection{Community-Level Aggregate Power Profiles}
+
+\begin{figure}
+    \centering
+    \includegraphics[width=1\linewidth]{aggregate_power.png}
+    \caption{Illustrates the aggregate community power profiles before}
+    \label{fig:aggregate power profiles}
+\end{figure}
+and after optimization. Compared to the reference case, the total adjusted load profile moves
+significantly closer to the aggregate PV generation curve.
+
+Midday power deficits are reduced, and local absorption of PV surplus is visibly increased.
+While evening peaks persist due to the absence of PV generation, their magnitude is slightly
+reduced as a result of coordinated demand response.
+
+The shaded regions in the aggregate plot highlight periods of PV surplus ($SDR^h > 1$) and
+power deficit ($SDR^h < 1$), demonstrating how the proposed mechanism dynamically reallocates
+demand across the day.
+
+\subsection{SDR and Internal Price Dynamics}
+
+The temporal evolution of the supply--demand ratio reveals three distinct operating regimes:
+
+\begin{itemize}
+    \item \textbf{Morning hours ($SDR^h \ll 1$):} Demand exceeds local supply, and internal
+    buying prices approach the grid buying tariff.
+    \item \textbf{Midday hours ($SDR^h > 1$):} PV generation dominates, internal prices collapse
+    toward the grid selling tariff, and strong incentives for load advancement emerge.
+    \item \textbf{Evening hours ($SDR^h \ll 1$):} PV generation vanishes, and prices revert to
+    grid-dominated levels.
+\end{itemize}
+
+Throughout the simulation, internal prices remain strictly bounded between grid buying and
+selling tariffs, ensuring economic feasibility and preventing arbitrage.
+
+\subsection{Discussion}
+
+The case study demonstrates that the proposed SDR-based P2P energy sharing mechanism
+successfully induces coordinated demand response across heterogeneous participants without
+centralized scheduling. Both prosumers and consumers benefit from dynamic internal pricing,
+and local PV utilization is significantly improved.
+
+Importantly, all observed behaviors arise naturally from price signals and individual convex
+optimization, validating both the theoretical formulation and the correctness of the
+implementation.
+\section{Supply--Demand Ratio (SDR) Based Pricing Mechanism}
+
+This section presents the Supply--Demand Ratio (SDR) based pricing mechanism used for
+peer-to-peer (P2P) energy sharing. The SDR approach is first introduced as a pure pricing
+mechanism without demand-side management (DSM), followed by its extension to incorporate
+price-based load shifting. A detailed case study using the proposed simulation framework is
+then presented.
+
+\subsection{Conceptual Overview of SDR Pricing}
+
+The Supply--Demand Ratio (SDR) is a scalar indicator that captures the instantaneous balance
+between local energy supply and local energy demand within a P2P community. Unlike auction-
+based or bidding-based mechanisms, SDR pricing does not require explicit market clearing or
+strategic bidding. Instead, prices emerge deterministically from aggregate physical quantities.
+
+At each time slot $t$, participants may act as energy buyers or sellers depending on their net
+power:
+\[
+NP_{i,t} = L_{i,t} - PV_{i,t},
+\]
+where $L_{i,t}$ denotes electricity demand and $PV_{i,t}$ denotes local generation.
+
+The total selling and buying powers in the community are defined as:
+\[
+TSP_t = \sum_{i: NP_{i,t} < 0} (-NP_{i,t}), \quad
+TBP_t = \sum_{i: NP_{i,t} \ge 0} NP_{i,t}.
+\]
+
+The supply--demand ratio is then computed as:
+\[
+SDR_t = \frac{TSP_t}{TBP_t + \epsilon},
+\]
+where $\epsilon$ is a small constant used to avoid numerical instability.
+
+The SDR provides an intuitive interpretation:
+\begin{itemize}
+    \item $SDR_t < 1$: Local demand exceeds local supply (deficit regime),
+    \item $SDR_t = 1$: Supply and demand are balanced,
+    \item $SDR_t > 1$: Local supply exceeds demand (surplus regime).
+\end{itemize}
+
+\subsection{SDR-Based Internal Pricing Model}
+
+Internal P2P prices are defined as deterministic functions of the SDR and bounded by grid
+tariffs. Let $\lambda_{buy,i}$ and $\lambda_{sell,i}$ denote the grid buying and selling tariffs
+associated with household $i$. Community-level reference tariffs are computed as:
+\[
+\bar{\lambda}_{buy} = \frac{1}{N} \sum_i \lambda_{buy,i}, \quad
+\bar{\lambda}_{sell} = \frac{1}{|\mathcal{P}|} \sum_{i \in \mathcal{P}} \lambda_{sell,i}.
+\]
+
+The internal selling price at time $t$ is defined as:
+\[
+P^{sell}_t =
+\begin{cases}
+\dfrac{\bar{\lambda}_{sell}\,\bar{\lambda}_{buy}}
+{(\bar{\lambda}_{buy}-\bar{\lambda}_{sell})\,SDR_t + \bar{\lambda}_{sell}},
+& 0 \le SDR_t \le 1, \\
+\bar{\lambda}_{sell}, & SDR_t > 1.
+\end{cases}
+\]
+
+The internal buying price is defined as:
+\[
+P^{buy}_t =
+\begin{cases}
+P^{sell}_t \cdot SDR_t + \bar{\lambda}_{buy}(1-SDR_t),
+& 0 \le SDR_t \le 1, \\
+\bar{\lambda}_{sell}, & SDR_t > 1.
+\end{cases}
+\]
+
+This formulation guarantees:
+\begin{itemize}
+    \item Price monotonicity with respect to SDR,
+    \item Bounded prices within grid tariffs,
+    \item Economic balance within the community.
+\end{itemize}
+
+\subsection{SDR Without Demand-Side Management (Baseline Case)}
+
+In the baseline SDR model, household demand profiles are treated as inelastic. Load schedules
+$L_{i,t}$ are fixed, and SDR-based prices are used purely for settlement of energy exchanges.
+
+At each time slot:
+\begin{itemize}
+    \item Prosumers with surplus generation sell energy at $P^{sell}_t$,
+    \item Consumers and deficit prosumers buy energy at $P^{buy}_t$,
+    \item Any remaining deficit or surplus is settled with the main grid.
+\end{itemize}
+
+This configuration isolates the effect of SDR pricing alone and serves as a reference for
+evaluating the additional benefits introduced by demand-side management.
+
+\subsection{SDR with Price-Based Demand-Side Management}
+
+The SDR framework is next extended to incorporate price-based DSM, allowing households to
+adjust their consumption profiles in response to internal price signals.
+
+Each household $i$ solves the following optimization problem:
+\[
+\min_{\{x_{i,t}\}} \sum_t
+\left[
+P_{i,t} \big(x_{i,t} - PV_{i,t}\big)
++ \alpha_i \big(x_{i,t} - L_{i,t}\big)^2
+\right],
+\]
+subject to:
+\[
+\sum_t x_{i,t} \Delta t = \sum_t L_{i,t} \Delta t,
+\]
+\[
+x^{min}_i \le x_{i,t} \le x^{max}_i.
+\]
+
+The quadratic term models user inconvenience, while the energy-preservation constraint enforces
+that DSM corresponds strictly to load shifting rather than curtailment.
+
+The inclusion of DSM introduces a closed-loop interaction:
+\begin{enumerate}
+    \item Prices depend on SDR,
+    \item SDR depends on aggregate net demand,
+    \item Aggregate demand depends on price-driven load shifting.
+\end{enumerate}
+
+This feedback loop is resolved using an iterative fixed-point algorithm coordinated by the
+energy sharing provider.
+
+\subsection{SDR Case Study Under the Proposed Simulation Framework}
+
+The SDR mechanism is evaluated using the comprehensive simulation setup described earlier,
+covering a one-month horizon with 15-minute resolution (2880 time steps). The simulated
+community consists of three consumers and seven prosumers, each with heterogeneous tariffs,
+load characteristics, and PV capacities.
+
+Load profiles reflect realistic residential behavior with morning and evening peaks, while PV
+generation follows clear-sky solar patterns with stochastic weather perturbations. Exporter and
+super-exporter prosumers are introduced to ensure sufficient surplus for meaningful P2P
+trading.
+
+Random operational disturbances, including inverter outages and temporary P2P market
+unavailability, are injected to test robustness.
+
+Simulation results show that:
+\begin{itemize}
+    \item SDR prices dynamically track PV availability across intraday cycles,
+    \item Midday price reductions encourage demand advancement and local PV absorption,
+    \item DSM significantly reduces community-level grid imports during surplus periods,
+    \item The system remains stable under disturbances, reverting to grid interaction when
+    P2P trading is unavailable.
+\end{itemize}
+
+Compared to conventional grid billing, the SDR mechanism achieves consistent cost reductions
+at both household and community levels. When combined with DSM, these benefits are further
+amplified through improved temporal alignment of demand and generation.
+
+This case study demonstrates that SDR-based pricing provides a transparent, scalable, and
+robust foundation for P2P energy sharing in heterogeneous residential communities.
+
+\section{Results and Discussion}
+Simulation results demonstrate:
+\begin{itemize}
+  \item Midday load reshaping toward PV peaks,
+  \item Reduced grid exports and imports,
+  \item Lower total system cost,
+  \item Stable convergence for realistic $\alpha$ values.
+\end{itemize}
+
+\section{Conclusion}
+This work delivers a fully specified, code-aligned SDR-based P2P energy sharing framework
+supporting both prosumers and consumers. The model is mathematically rigorous, computationally
+tractable, and suitable for real-world pilot deployments.
+
+\end{document}

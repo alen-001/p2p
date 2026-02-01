@@ -1,0 +1,115 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{geometry}
+\usepackage{microtype}
+\geometry{margin=1in}
+
+\title{Mathematical Formulation of Cost Function and Pricing Models for P2P Energy Sharing}
+\author{}
+\date{}
+
+\begin{document}
+\renewcommand{\arraystretch}{1.2}
+\section{Introduction}
+
+The rapid proliferation of distributed renewable energy resources, particularly rooftop photovoltaic (PV) systems, has fundamentally altered the structure of modern power systems. Traditionally, electricity networks have been designed around centralized generation and one-way power flows, where consumers passively draw energy from the grid and excess renewable generation is exported under fixed feed-in tariff schemes. While such mechanisms have enabled early renewable adoption, they often undervalue locally generated energy and fail to fully exploit the flexibility available at the demand side.
+
+Peer-to-peer (P2P) energy sharing has emerged as a promising paradigm to address these limitations. In a P2P energy system, prosumers—entities that both consume and generate electricity—can directly exchange surplus energy within a local community or microgrid. By prioritizing local consumption and trading, P2P mechanisms reduce grid dependency, mitigate distribution losses, and provide stronger economic incentives for renewable integration. Consequently, P2P energy sharing has attracted significant research attention in recent years as a key enabler of decentralized and community-centric energy systems.
+
+A central challenge in P2P energy sharing lies in the design of appropriate pricing and coordination mechanisms. Numerous approaches have been proposed, ranging from auction-based markets and game-theoretic formulations to optimization-driven and blockchain-enabled trading platforms. While these methods offer theoretical rigor and economic efficiency, they often suffer from high computational complexity, extensive communication requirements, or strong assumptions regarding participant rationality and market transparency. Such characteristics can limit their practical deployment, particularly in residential microgrids with limited infrastructure and heterogeneous user behavior.
+
+In contrast, price-based mechanisms that rely on simple, interpretable signals have demonstrated strong potential for real-world implementation. Among these, Supply–Demand Ratio (SDR)-based pricing stands out as a lightweight yet effective approach for coordinating energy sharing. By dynamically adjusting internal trading prices according to the balance between local energy supply and demand, SDR-based mechanisms naturally incentivize prosumers to shift consumption and maximize local renewable utilization. Importantly, these models operate without explicit bidding or strategic interaction, making them well-suited for distributed and privacy-preserving environments.
+
+This paper builds upon the SDR-based energy sharing framework originally proposed for microgrids of peer-to-peer prosumers and extends it through a structured comparative perspective and a reproducible simulation framework. The contributions of this work are threefold. First, a systematic review and taxonomy of existing P2P energy sharing mechanisms is presented, highlighting their core design principles and trade-offs. Second, the SDR-based energy sharing model is formalized and positioned within this broader landscape, emphasizing its economic intuition and operational simplicity. Third, a detailed simulation framework is developed to evaluate the performance of SDR-based energy sharing under realistic prosumer behavior and demand response settings.
+
+The remainder of this paper is organized as follows. Section~\ref{sec:sdr_model} presents the SDR-based energy sharing model, including the internal pricing formulation and prosumer cost structure. Subsequent sections introduce the simulation framework, case studies, and comparative analysis, followed by discussions on practical implications and future research directions.
+
+---
+
+\section{SDR-Based Energy Sharing Model}
+\label{sec:sdr_model}
+
+This section describes the Supply–Demand Ratio (SDR)-based energy sharing model adopted in this work. The model considers a community microgrid composed of multiple PV prosumers coordinated through an energy sharing entity. The objective is to determine internal trading prices that reflect local supply–demand conditions while enabling autonomous demand response at the prosumer level.
+
+\subsection{System Model and Net Power Definition}
+
+Consider a microgrid consisting of a set of prosumers $\mathcal{N} = \{1,2,\dots,N\}$ operating over a discrete time horizon $h \in \{1,2,\dots,H\}$. Each prosumer $i$ is equipped with a PV generation unit and local electrical loads. Let $P_i^h$ denote the forecasted PV generation of prosumer $i$ at time slot $h$, and let $x_i^h$ denote its adjusted power consumption after demand response.
+
+The net power of prosumer $i$ at time $h$ is defined as
+\begin{equation}
+NP_i^h = x_i^h - P_i^h .
+\end{equation}
+A positive value of $NP_i^h$ indicates that the prosumer is a net buyer of energy, whereas a negative value implies surplus generation available for sharing.
+
+\subsection{Community Supply–Demand Ratio}
+
+At the community level, the total buying power $TBP^h$ and total selling power $TSP^h$ are computed as
+\begin{equation}
+TBP^h = \sum_{i \in \mathcal{N},\, NP_i^h \geq 0} NP_i^h ,
+\end{equation}
+\begin{equation}
+TSP^h = \sum_{i \in \mathcal{N},\, NP_i^h < 0} |NP_i^h| .
+\end{equation}
+
+The Supply–Demand Ratio (SDR) at time slot $h$ is then defined as
+\begin{equation}
+SDR^h = \frac{TSP^h}{TBP^h} ,
+\end{equation}
+with the convention that $SDR^h > 1$ corresponds to a local energy surplus, while $0 \leq SDR^h < 1$ indicates a supply shortage within the community.
+
+\subsection{Internal Pricing Mechanism}
+
+Let $\lambda^{buy}$ and $\lambda^{sell}$ denote the electricity purchase price from the utility grid and the feed-in tariff, respectively, with $\lambda^{buy} > \lambda^{sell}$. The internal selling and buying prices within the P2P energy sharing zone are dynamically adjusted based on the SDR.
+
+For the case of supply shortage ($0 \leq SDR^h \leq 1$), the internal selling price is defined as
+\begin{equation}
+P_{sell}^h = \frac{\lambda^{sell} \cdot \lambda^{buy}}
+{(\lambda^{buy} - \lambda^{sell}) \cdot SDR^h + \lambda^{sell}} .
+\end{equation}
+This inverse relationship ensures that selling prices increase when local supply is scarce, thereby encouraging additional energy sharing.
+
+The corresponding internal buying price is determined to maintain economic balance within the community:
+\begin{equation}
+P_{buy}^h = P_{sell}^h \cdot SDR^h + \lambda^{buy} \cdot (1 - SDR^h) .
+\end{equation}
+
+In the case of supply surplus ($SDR^h > 1$), excess energy must be exported to the utility grid, and both internal prices collapse to the feed-in tariff:
+\begin{equation}
+P_{sell}^h = P_{buy}^h = \lambda^{sell} .
+\end{equation}
+
+This pricing structure ensures that internal P2P prices always remain bounded between the grid buy and sell prices while reflecting real-time community conditions.
+
+\subsection{Prosumer Cost Model and Demand Response}
+
+Each prosumer autonomously optimizes its consumption profile in response to the announced internal prices. The objective function of prosumer $i$ is defined as
+\begin{equation}
+\min_{x_i^h} \sum_{h=1}^{H} \left( C_{elec,i}^h + C_{inc,i}^h \right) ,
+\end{equation}
+where $C_{elec,i}^h$ represents the electricity cost or revenue, and $C_{inc,i}^h$ denotes the inconvenience cost associated with load shifting.
+
+The electricity cost term is given by
+\begin{equation}
+C_{elec,i}^h =
+\begin{cases}
+P_{buy}^h \cdot NP_i^h, & NP_i^h \geq 0, \\
+P_{sell}^h \cdot NP_i^h, & NP_i^h < 0 .
+\end{cases}
+\end{equation}
+
+The inconvenience cost is modeled as a quadratic penalty:
+\begin{equation}
+C_{inc,i}^h = \alpha_i \left( x_i^h - x_{i,ref}^h \right)^2 ,
+\end{equation}
+where $x_{i,ref}^h$ is the reference (baseline) consumption profile and $\alpha_i$ is a sensitivity coefficient capturing the prosumer’s willingness to participate in demand response.
+
+This formulation enables a distributed and privacy-preserving optimization process, in which prosumers respond to price signals without revealing detailed load or preference information.
+
+---
+
+
+
+\end{document}
